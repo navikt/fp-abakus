@@ -166,6 +166,8 @@ public class InnhentingSamletTjeneste {
         var mKIkkeA = kelvinMK.stream().filter(a -> arenaMK.stream().noneMatch(a::equals)).collect(Collectors.toSet());
         if (arena.isEmpty() && kelvin.isEmpty()) {
             return;
+        } else if (arenaMK.isEmpty() && kelvinMK.isEmpty()) {
+            LOG.info("Maksimum AAP sammenligning begge er uten meldekort");
         } else if (arena.isEmpty() || kelvin.isEmpty()) {
             LOG.info("Maksimum AAP sammenligning fom {} tom {} ene er tom:  arena: {} mk {} kelvin: {} mk {}", opplysingFom, opplysingTom, vAIkkeK, mAIkkeK, vKIkkeA, mKIkkeA);
         } else if (arena.size() != kelvin.size() || arenaMK.size() != kelvinMK.size()) {
@@ -174,7 +176,7 @@ public class InnhentingSamletTjeneste {
             var likeNokVedtak = arena.stream().allMatch(a -> kelvin.stream().anyMatch(a::likeNokVedtak));
             var likeMk = kelvinMK.containsAll(arenaMK);
             if (likeNokVedtak && likeMk) {
-                LOG.info("Maksimum AAP sammenligning likt svar fra arena og AAP-api");
+                LOG.info("Maksimum AAP sammenligning likt svar fra arena og AAP-api vedtak {} mk {}", kelvin.size(), kelvinMK.size());
             } else {
                 LOG.info("Maksimum AAP sammenligning fom {} tom {} lik størrelse ulikt innhold: arena: {} mk {} kelvin: {} mk {}", opplysingFom, opplysingTom, vAIkkeK, mAIkkeK, vKIkkeA, mKIkkeA);
             }
