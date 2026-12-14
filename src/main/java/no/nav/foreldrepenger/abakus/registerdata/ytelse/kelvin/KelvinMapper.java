@@ -2,11 +2,13 @@ package no.nav.foreldrepenger.abakus.registerdata.ytelse.kelvin;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.DayOfWeek;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,7 +41,7 @@ public class KelvinMapper {
     private static MeldekortUtbetalingsgrunnlagSak mapTilMeldekortSakAclKelvin(ArbeidsavklaringspengerResponse.AAPVedtak vedtak) {
         var aktuellDagsats = Optional.ofNullable(vedtak.dagsatsEtterUføreReduksjon()).orElseGet(vedtak::dagsats);
         var aktuellDagsatsMedBarnetillegg = aktuellDagsats + Optional.ofNullable(vedtak.barnetillegg()).orElse(0);
-        var mappedUtbetaling = mapDatadelingDpsakUtbetaling(vedtak.utbetaling());
+        var mappedUtbetaling = mapKelvinUtbetalinger(vedtak.utbetaling());
         var mk = mappedUtbetaling.stream()
             .map(u -> KelvinMapper.mapTilMeldekortMKAclKelvin(u, aktuellDagsats, vedtak.dagsats(), aktuellDagsatsMedBarnetillegg))
             .sorted(Comparator.comparing(MeldekortUtbetalingsgrunnlagMeldekort::getMeldekortFom))
@@ -114,18 +116,38 @@ public class KelvinMapper {
         }
     }
 
-    private static LocalDateTimeline<MappedUtbetaling> mapDatadelingDpsakUtbetaling(List<ArbeidsavklaringspengerResponse.AAPUtbetaling> utbetalinger) {
+    private static LocalDateTimeline<MappedUtbetaling> mapKelvinUtbetalinger(List<ArbeidsavklaringspengerResponse.AAPUtbetaling> utbetalinger) {
         var mapped = utbetalinger.stream()
-            .map(u -> new LocalDateSegment<>(new LocalDateInterval(u.periode().fraOgMedDato(), u.periode().tilOgMedDato()), new MappedUtbetaling(u)))
+            .map(u -> new LocalDateSegment<>(u.periode().fraOgMedDato(), u.periode().tilOgMedDato(), new MappedUtbetaling(u)))
             .collect(Collectors.collectingAndThen(Collectors.toList(), LocalDateTimeline::new));
-        // Slå sammen dager med lik sats og utbetalingsgrad. Utvide fredager til søndag pga filter over. Summer sumUtbetalt ved sammenslåing
-        return mapped.compress(LocalDateInterval::abutsWorkdays, MappedUtbetaling::equals, KelvinMapper::slåSammen);
+        // Slå sammen dager med lik sats og utbetalingsgrad og strekk over helg. Summer sumUtbetalt ved sammenslåing
+        var netto = mapped.compress(LocalDateInterval::abutsWorkdays, MappedUtbetaling::equals, KelvinMapper::slåSammenNaboer);
+        // Utvider perioder som slutter på fredag til søndag pga konvensjon fra Kelvin (typisk mandag til neste uke fredag) vs Arena (alltid mandag til neste uke søndag)
+        return weekendExtension(netto);
     }
 
-    private static LocalDateSegment<MappedUtbetaling> slåSammen(LocalDateInterval i,
+    private static LocalDateSegment<MappedUtbetaling> slåSammenNaboer(LocalDateInterval i,
                                                                             LocalDateSegment<MappedUtbetaling> lhs,
                                                                             LocalDateSegment<MappedUtbetaling> rhs) {
         return new LocalDateSegment<>(i, new MappedUtbetaling(lhs.getValue().utbetalingProsent(), lhs.getValue().utbetaltForDag(),
             lhs.getValue().sumUtbetalt() + rhs.getValue().sumUtbetalt()));
+    }
+    private static LocalDateTimeline<MappedUtbetaling> weekendExtension(LocalDateTimeline<MappedUtbetaling> timeline) {
+        var segmenter = List.copyOf(timeline.segmenter());
+        var nyeSegment = IntStream.range(0, segmenter.size())
+            .mapToObj(i -> utvidFredagTilSøndag(segmenter.get(i), i + 1 < segmenter.size() ? segmenter.get(i + 1) : null))
+            .toList();
+        return new LocalDateTimeline<>(nyeSegment);
+    }
+
+    private static LocalDateSegment<MappedUtbetaling> utvidFredagTilSøndag(LocalDateSegment<MappedUtbetaling> current,
+                                                                           LocalDateSegment<MappedUtbetaling> next) {
+        if (current.getTom().getDayOfWeek() == DayOfWeek.FRIDAY && current.getTom().isBefore(Tid.TIDENES_ENDE)) {
+            var søndag = current.getTom().plusDays(2);
+            if (next == null || next.getFom().isAfter(søndag)) {
+                return new LocalDateSegment<>(current.getFom(), søndag, current.getValue());
+            }
+        }
+        return current;
     }
 }
