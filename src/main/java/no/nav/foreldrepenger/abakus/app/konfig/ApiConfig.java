@@ -1,13 +1,10 @@
 package no.nav.foreldrepenger.abakus.app.konfig;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.HashSet;
 import java.util.Set;
 
-import org.glassfish.jersey.server.ResourceConfig;
-import org.glassfish.jersey.server.ServerProperties;
-
 import jakarta.ws.rs.ApplicationPath;
+import jakarta.ws.rs.core.Application;
 import no.nav.foreldrepenger.abakus.iay.tjeneste.ArbeidsforholdRestTjeneste;
 import no.nav.foreldrepenger.abakus.iay.tjeneste.GrunnlagRestTjeneste;
 import no.nav.foreldrepenger.abakus.iay.tjeneste.InntektsmeldingerRestTjeneste;
@@ -19,16 +16,16 @@ import no.nav.vedtak.server.rest.AuthenticationFilter;
 import no.nav.vedtak.server.rest.FpRestJacksonFeature;
 
 @ApplicationPath(ApiConfig.API_URI)
-public class ApiConfig extends ResourceConfig {
+public class ApiConfig extends Application {
 
     public static final String API_URI = "/api";
 
-    public ApiConfig() {
-        setApplicationName(ApiConfig.class.getSimpleName());
-        register(AuthenticationFilter.class);
-        register(FpRestJacksonFeature.class);
-        registerClasses(getApplicationClasses());
-        setProperties(getApplicationProperties());
+    @Override
+    public Set<Class<?>> getClasses() {
+        var classes = new HashSet<>(getApplicationClasses());
+        classes.add(AuthenticationFilter.class);
+        classes.add(FpRestJacksonFeature.class);
+        return Set.copyOf(classes);
     }
 
     private Set<Class<?>> getApplicationClasses() {
@@ -40,14 +37,6 @@ public class ApiConfig extends ResourceConfig {
             ArbeidsforholdRestTjeneste.class,
             YtelseRestTjeneste.class,
             KoblingRestTjeneste.class);
-    }
-
-    private Map<String, Object> getApplicationProperties() {
-        Map<String, Object> properties = new HashMap<>();
-        // Ref Jersey doc
-        properties.put(ServerProperties.BV_SEND_ERROR_IN_RESPONSE, true);
-        properties.put(ServerProperties.PROCESSING_RESPONSE_ERRORS_ENABLED, true);
-        return properties;
     }
 
 }
